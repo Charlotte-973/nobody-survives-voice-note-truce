@@ -1,42 +1,55 @@
 #!/usr/bin/env python3
-"""Write one group-chat-ending reply to /output/entry.txt.
+"""Emit the single reply that ends a heated group chat.
 
-Stdlib only, deterministic, no network. When /output is not writable
-(local testing), falls back to ./output/entry.txt.
+Pure standard library, fully deterministic, no network access.
+The reply makes the looming six-minute voice note the shared
+enemy, so both camps can accept the truce without losing face.
 """
 
 import os
 import stat
 
-# Revised after a first draft ("We're about to reach the stage where
-# someone sends a six-minute voice note, and nobody wants to listen to
-# that. Truce, everyone?"): cut the throat-clearing, added a countdown
-# for urgency, and swapped the flat "nobody wants to listen" for the
-# deadpan hyperbole "Nobody survives that" so the shared dread of the
-# six-minute voice note — not either side — becomes the enemy, and
-# "Truce?" gives everyone a face-saving exit.
-ENTRY = "We're 30 seconds from a six-minute voice note. Nobody survives that. Truce?"
+# Draft history: an earlier version opened with throat-clearing about
+# "reaching the stage" and ended flatly; the countdown plus the deadpan
+# "Nobody survives that" replaced it, keeping "Truce?" as the exit ramp.
+REPLY = "We're 30 seconds from a six-minute voice note. Nobody survives that. Truce?"
+MAX_CHARS = 280
+MAX_WORDS = 25
 
 
-def main() -> None:
-    text = ENTRY
-    assert 1 <= len(text) <= 280, len(text)
-    assert len(text.split()) <= 25, len(text.split())
-    assert "\n" not in text and text.strip() == text, "must be one message"
-    out_dir = (os.environ.get("MAKEFUN_OUTPUT_DIR")
-               or os.environ.get("ENTRY_OUTPUT_DIR", "/output"))
+def pick_output_dir():
+    """Prefer the harness directory, then a manual override, then /output."""
+    for var in ("MAKEFUN_OUTPUT_DIR", "ENTRY_OUTPUT_DIR"):
+        value = os.environ.get(var)
+        if value:
+            return value
+    return "/output"
+
+
+def ensure_writable(folder):
+    """Create folder if needed; fall back to ./output when it is not writable."""
     try:
-        os.makedirs(out_dir, exist_ok=True)
-        if not os.access(out_dir, os.W_OK):
-            raise PermissionError(out_dir)
+        os.makedirs(folder, exist_ok=True)
+        if not os.access(folder, os.W_OK):
+            raise PermissionError(folder)
+        return folder
     except OSError:
-        out_dir = os.path.join(os.getcwd(), "output")
-        os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)  # 0644
-    print(path)
+        fallback = os.path.join(os.getcwd(), "output")
+        os.makedirs(fallback, exist_ok=True)
+        return fallback
+
+
+def main():
+    text = REPLY
+    assert 1 <= len(text) <= MAX_CHARS, len(text)
+    assert len(text.split()) <= MAX_WORDS, len(text.split())
+    assert "\n" not in text and text.strip() == text
+    folder = ensure_writable(pick_output_dir())
+    target = os.path.join(folder, "entry.txt")
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
+    print(target)
     print(len(text), "characters,", len(text.split()), "words")
 
 
